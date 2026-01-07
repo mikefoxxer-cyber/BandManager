@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Setlisty — Správca kapiel (funkčné tlačidlá + WhatsApp)</title>
+<style>
+  :root{
+    --bg:#071a2b;
+    --panel:#0b1220;
+    --accent:#06b6d4;
+    --muted:#94a3b8;
+    --card-bg: rgba(255,255,255,0.02);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:Inter,Segoe UI,Arial,sans-serif;
+    background:linear-gradient(180deg,#071029 0%, #071a2b 100%);
+    color:#e6eef6;
+    min-height:100vh;
+    padding:20px;
+  }
+
+  .app{
+    max-width:1200px;
+    margin:0 auto;
+    display:grid;
+    grid-template-columns: 300px 1fr;
+    gap:18px;
+  }
+
+  .panel{
+    background:var(--panel);
+    border-radius:12px;
+    padding:14px;
+    border:1px solid rgba(255,255,255,0.03);
+  }
+
+  .left .header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .left h2{margin:0;font-size:18px}
+  input[type="text"], select, textarea{
+    width:100%;
+    padding:8px 10px;
+    margin-top:8px;
+    border-radius:8px;
+    border:1px solid rgba(255,255,255,0.04);
+    background:transparent;color:inherit;
+  }
+  .btn{
+    background:linear-gradient(90deg,var(--accent),#0ea5a4);
+    color:#042027;border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:700;
+  }
+  .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--accent)}
+  .setlist-row{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:8px;margin-top:8px;background:var(--card-bg);border:1px solid rgba(255,255,255,0.02)}
+  .muted{color:var(--muted);font-size:13px}
+
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+  .song-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .song-form .full{grid-column:1/-1}
+  .list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+  .song{display:flex;justify-content:space-between;align-items:flex-start;padding:12px;border-radius:8px;background:var(--card-bg);border:1px solid rgba(255,255,255,0.02)}
+  .song .left{max-width:70%}
+  .song .title{font-weight:800}
+  .song .meta{color:var(--muted);font-size:13px;margin-top:6px}
+  .song .controls{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .icon-btn{background:transparent;border:1px solid rgba(255,255,255,0.03);padding:8px;border-radius:8px;color:inherit;cursor:pointer}
+  .chip.pending{background:#fff7ed;color:#92400e;border:1px solid #ffedd5;padding:6px 8px;border-radius:999px;font-weight:700}
+  .chip.played{background:#ecfdf5;color:#065f46;border:1px solid #bbf7d0;padding:6px 8px;border-radius:999px;font-weight:700}
+  .chip.skipped{background:#fff1f2;color:#7f1d1d;border:1px solid #fecaca;padding:6px 8px;border-radius:999px;font-weight:700}
+
+  .empty{padding:18px;text-align:center;color:var(--muted);border-radius:8px;border:1px dashed rgba(255,255,255,0.03)}
+
+  @media (max-width:900px){
+    .app{grid-template-columns:1fr;max-width:900px}
+  }
+
+  /* phone prompt */
+  #phonePrompt{display:none;position:fixed;inset:0;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);z-index:999}
+  #phonePrompt .box{background:#fff;padding:18px;border-radius:10px;min-width:320px;color:#042027}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="panel left" aria-label="Setlisty">
+    <div class="header">
+      <h2>Setlisty (kapely)</h2>
+      <div class="muted" id="totalCount">0</div>
+    </div>
+
+    <label class="muted" for="newSetlistName">Nový setlist (názov kapely)</label>
+    <input id="newSetlistName" type="text" placeholder="Napr. The Echoes" />
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button id="createSetlist" class="btn">Vytvoriť</button>
+      <button id="clearAllSetlists" class="btn ghost">Vymazať všetko</button>
+    </div>
+
+    <div style="margin-top:12px">
+      <label class="muted">Vyhľadať</label>
+      <input id="searchSetlists" type="text" placeholder="Hľadať názov kapely..." />
+    </div>
+
+    <div id="setlistsContainer" style="margin-top:12px"></div>
+  </aside>
+
+  <main class="panel right" aria-label="Detail setlist">
+    <div class="topbar">
+      <div>
+        <h2 id="currentTitle">Vyber setlist</h2>
+        <div class="muted" id="currentMeta">Klikni na setlist vľavo alebo vytvor nový</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="backToList" class="btn ghost" style="display:none">Späť na setlisty</button>
+        <button id="sendWhatsApp" class="btn" style="display:none">Poslať cez WhatsApp</button>
+      </div>
+    </div>
+
+    <div id="detailArea" style="display:none">
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
+        <div style="flex:1">
+          <label class="muted">Pridať pieseň do <strong id="detailBandName"></strong></label>
+          <div class="song-form">
+            <input id="songTitle" type="text" placeholder="Názov piesne" />
+            <input id="songAuthor" type="text" placeholder="Autor / skladateľ" />
+            <textarea id="songNotes" class="full" placeholder="Poznámky: tempo, akordy, špeciálne inštrukcie..."></textarea>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="addSongBtn" class="btn">Pridať pieseň</button>
+            <button id="clearSongForm" class="btn ghost">Vymazať polia</button>
+          </div>
+        </div>
+        <div style="width:220px">
+          <div class="muted">Štatistiky</div>
+          <div style="margin-top:8px">
+            <div>Celkom: <strong id="statTotal">0</strong></div>
+            <div>Hrané: <strong id="statPlayed">0</strong></div>
+            <div>Nehrané: <strong id="statPending">0</strong></div>
+            <div>Preskočené: <strong id="statSkipped">0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="songsList" class="list"></div>
+
+      <div style="display:flex;gap:8px;align-items:center;margin-top:12px">
+        <button id="exportText" class="btn ghost">Exportovať ako text</button>
+        <button id="sendWhatsAppNumber" class="btn ghost">Poslať na číslo</button>
+        <div style="flex:1"></div>
+        <div class="muted">Uložené lokálne</div>
+      </div>
+    </div>
+
+    <div id="emptyHint" class="empty">Vyber alebo vytvor setlist vľavo, aby si mohol pridávať piesne.</div>
+  </main>
+</div>
+
+<!-- phone prompt -->
+<div id="phonePrompt">
+  <div class="box">
+    <div style="font-weight:700;margin-bottom:8px">Zadajte telefónne číslo (medzinárodný formát)</div>
+    <input id="phoneInput" type="text" placeholder="421901234567" style="width:100%;padding:8px;border-radius:6px;border:1px solid #ddd" />
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button id="phoneCancel" style="padding:8px 10px;border-radius:6px;border:1px solid #ddd;background:transparent;cursor:pointer">Zrušiť</button>
+      <button id="phoneSend" style="padding:8px 10px;border-radius:6px;background:#25D366;border:none;color:#042027;cursor:pointer">Poslať</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* Kompletný funkčný setlist manager
+   - Všetky tlačidlá majú implementované akcie
+   - WhatsApp: whatsapp:// (app) + fallback na https://wa.me/
+   - Ukladanie do localStorage
+*/
+
+const STORAGE_KEY = 'multi_setlists_v2';
+
+let state = {
+  setlists: loadSetlists(),
+  currentId: null,
+  editingSongId: null
+};
+
+/* DOM refs */
+const setlistsContainer = document.getElementById('setlistsContainer');
+const totalCount = document.getElementById('totalCount');
+const newSetlistName = document.getElementById('newSetlistName');
+const createSetlist = document.getElementById('createSetlist');
+const clearAllSetlists = document.getElementById('clearAllSetlists');
+const searchSetlists = document.getElementById('searchSetlists');
+
+const currentTitle = document.getElementById('currentTitle');
+const currentMeta = document.getElementById('currentMeta');
+const backToList = document.getElementById('backToList');
+const sendWhatsApp = document.getElementById('sendWhatsApp');
+
+const detailArea = document.getElementById('detailArea');
+const emptyHint = document.getElementById('emptyHint');
+const detailBandName = document.getElementById('detailBandName');
+
+const songTitle = document.getElementById('songTitle');
+const songAuthor = document.getElementById('songAuthor');
+const songNotes = document.getElementById('songNotes');
+const addSongBtn = document.getElementById('addSongBtn');
+const clearSongForm = document.getElementById('clearSongForm');
+
+const songsList = document.getElementById('songsList');
+
+const statTotal = document.getElementById('statTotal');
+const statPlayed = document.getElementById('statPlayed');
+const statPending = document.getElementById('statPending');
+const statSkipped = document.getElementById('statSkipped');
+
+const exportTextBtn = document.getElementById('exportText');
+const sendWhatsAppNumber = document.getElementById('sendWhatsAppNumber');
+
+const phonePrompt = document.getElementById('phonePrompt');
+const phoneInput = document.getElementById('phoneInput');
+const phoneCancel = document.getElementById('phoneCancel');
+const phoneSend = document.getElementById('phoneSend');
+
+/* Helpers */
+function uid(){ return 'id_' + Math.random().toString(36).slice(2,9); }
+function loadSetlists(){ try{ const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : []; }catch(e){ return []; } }
+function saveSetlists(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state.setlists)); }
+
+/* Create / delete setlists */
+function createNewSetlist(name){
+  const trimmed = (name || '').trim();
+  if(!trimmed) { alert('Zadaj názov kapely / setlistu.'); return; }
+  const existing = state.setlists.find(s => s.name.toLowerCase() === trimmed.toLowerCase());
+  if(existing){ alert('Setlist s týmto názvom už existuje.'); return; }
+  const s = { id: uid(), name: trimmed, createdAt: new Date().toISOString(), songs: [] };
+  state.setlists.unshift(s);
+  saveSetlists();
+  newSetlistName.value = '';
+  renderSetlists();
+  openSetlist(s.id);
+}
+
+function deleteAllSetlists(){
+  if(!confirm('Naozaj vymazať všetky setlisty?')) return;
+  state.setlists = [];
+  state.currentId = null;
+  saveSetlists();
+  renderSetlists();
+  renderDetail();
+}
+
+/* Render setlists */
+function renderSetlists(){
+  const q = (searchSetlists.value || '').toLowerCase();
+  setlistsContainer.innerHTML = '';
+  const filtered = state.setlists.filter(s => !q || s.name.toLowerCase().includes(q));
+  if(filtered.length === 0){
+    setlistsContainer.innerHTML = '<div class="muted" style="margin-top:12px">Žiadne setlisty</div>';
+  } else {
+    filtered.forEach(s => {
+      const el = document.createElement('div');
+      el.className = 'setlist-row';
+      el.dataset.id = s.id;
+      el.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;cursor:pointer" data-id="${s.id}">
+          <div style="width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,#0ea5a4,#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:800;color:#042027">${escapeHtml(s.name.slice(0,1).toUpperCase())}</div>
+          <div style="display:inline-block">
+            <div style="font-weight:700">${escapeHtml(s.name)}</div>
+            <div class="muted" style="font-size:13px">Piesní: ${s.songs.length}</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn ghost" data-action="rename" data-id="${s.id}">Premenovať</button>
+          <button class="btn ghost" data-action="delete" data-id="${s.id}">Vymazať</button>
+        </div>
+      `;
+      setlistsContainer.appendChild(el);
+    });
+  }
+  totalCount.textContent = state.setlists.length;
+}
+
+/* Open / close detail */
+function openSetlist(id){
+  const s = state.setlists.find(x=>x.id===id);
+  if(!s) return;
+  state.currentId = id;
+  currentTitle.textContent = s.name;
+  currentMeta.textContent = `Vytvorené: ${new Date(s.createdAt).toLocaleString()}`;
+  detailBandName.textContent = s.name;
+  backToList.style.display = 'inline-flex';
+  sendWhatsApp.style.display = 'inline-flex';
+  detailArea.style.display = 'block';
+  emptyHint.style.display = 'none';
+  renderDetail();
+}
+
+function closeDetail(){
+  state.currentId = null;
+  currentTitle.textContent = 'Vyber setlist';
+  currentMeta.textContent = 'Klikni na setlist vľavo alebo vytvor nový';
+  backToList.style.display = 'none';
+  sendWhatsApp.style.display = 'none';
+  detailArea.style.display = 'none';
+  emptyHint.style.display = 'block';
+  renderSetlists();
+}
+
+/* Render detail */
+function renderDetail(){
+  if(!state.currentId){ renderSetlists(); return; }
+  const s = state.setlists.find(x=>x.id===state.currentId);
+  if(!s) return;
+  const total = s.songs.length;
+  const played = s.songs.filter(x=>x.status==='played').length;
+  const skipped = s.songs.filter(x=>x.status==='skipped').length;
+  const pending = total - played - skipped;
+  statTotal.textContent = total;
+  statPlayed.textContent = played;
+  statSkipped.textContent = skipped;
+  statPending.textContent = pending;
+
+  songsList.innerHTML = '';
+  if(s.songs.length === 0){
+    songsList.innerHTML = '<div class="empty">Tento setlist je prázdny. Pridaj piesne vyššie.</div>';
+  } else {
+    s.songs.forEach(song => {
+      const row = document.createElement('div');
+      row.className = 'song';
+      row.innerHTML = `
+        <div class="left">
+          <div class="title">${escapeHtml(song.title)}</div>
+          <div class="meta">${escapeHtml(song.author || 'Neznámy autor')}</div>
+          <div class="meta">${song.notes ? escapeHtml(song.notes) : ''}</div>
+          <div class="controls">
+            <div class="chip ${song.status}">${song.status}</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+          <div class="muted" style="font-size:12px">${new Date(song.createdAt).toLocaleString()}</div>
+          <div style="display:flex;gap:8px">
+            <button class="icon-btn" data-action="edit" data-id="${song.id}">✏️</button>
+            <button class="icon-btn" data-action="played" data-id="${song.id}">▶️</button>
+            <button class="icon-btn" data-action="skip" data-id="${song.id}">⏭️</button>
+            <button class="icon-btn" data-action="wa" data-id="${song.id}">💬</button>
+            <button class="icon-btn" data-action="delete" data-id="${song.id}">🗑️</button>
+          </div>
+        </div>
+      `;
+      songsList.appendChild(row);
+    });
+  }
+  renderSetlists();
+}
+
+/* Song actions */
+function addOrUpdateSong(){
+  const title = songTitle.value.trim();
+  if(!title){ alert('Zadaj názov piesne.'); return; }
+  const author = songAuthor.value.trim();
+  const notes = songNotes.value.trim();
+  const s = state.setlists.find(x=>x.id===state.currentId);
+  if(!s) return;
+  if(state.editingSongId){
+    const song = s.songs.find(x=>x.id===state.editingSongId);
+    if(song){
+      song.title = title; song.author = author; song.notes = notes; song.updatedAt = new Date().toISOString();
+    }
+    state.editingSongId = null;
+    addSongBtn.textContent = 'Pridať pieseň';
+  } else {
+    const song = { id: uid(), title, author, notes, status: 'pending', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    s.songs.unshift(song);
+  }
+  saveSetlists();
+  songTitle.value = ''; songAuthor.value = ''; songNotes.value = '';
+  renderDetail();
+}
+
+function clearSongInputs(){
+  songTitle.value = ''; songAuthor.value = ''; songNotes.value = '';
+  state.editingSongId = null;
+  addSongBtn.textContent = 'Pridať pieseň';
+}
+
+/* Delegated clicks for setlists (open/rename/delete) */
+setlistsContainer.addEventListener('click', (e)=>{
+  const row = e.target.closest('.setlist-row');
+  if(!row) return;
+  const id = row.dataset.id;
+  // if clicked on left area (open)
+  const leftClick = e.target.closest('[data-id]');
+  if(leftClick && leftClick.dataset.id === id && e.target.tagName.toLowerCase() !== 'button'){
+    openSetlist(id);
+    return;
+  }
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  const action = btn.dataset.action;
+  if(action === 'rename'){
+    const s = state.setlists.find(x=>x.id===id);
+    if(!s) return;
+    const newName = prompt('Nový názov setlistu:', s.name);
+    if(newName && newName.trim()){
+      s.name = newName.trim();
+      saveSetlists();
+      renderSetlists();
+      if(state.currentId === id) openSetlist(id);
+    }
+  } else if(action === 'delete'){
+    if(!confirm('Vymazať tento setlist?')) return;
+    state.setlists = state.setlists.filter(x=>x.id!==id);
+    if(state.currentId === id) closeDetail();
+    saveSetlists();
+    renderSetlists();
+  }
+});
+
+/* Delegated clicks for songs */
+songsList.addEventListener('click', (e)=>{
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  const action = btn.dataset.action;
+  const id = btn.dataset.id;
+  const s = state.setlists.find(x=>x.id===state.currentId);
+  if(!s) return;
+  const idx = s.songs.findIndex(x=>x.id===id);
+  if(idx === -1) return;
+  if(action === 'edit'){
+    const song = s.songs[idx];
+    songTitle.value = song.title;
+    songAuthor.value = song.author;
+    songNotes.value = song.notes;
+    state.editingSongId = song.id;
+    addSongBtn.textContent = 'Uložiť zmeny';
+    window.scrollTo({top:0,behavior:'smooth'});
+  } else if(action === 'played'){
+    s.songs[idx].status = 'played';
+    s.songs[idx].updatedAt = new Date().toISOString();
+    saveSetlists();
+    renderDetail();
+  } else if(action === 'skip'){
+    s.songs[idx].status = 'skipped';
+    s.songs[idx].updatedAt = new Date().toISOString();
+    saveSetlists();
+    renderDetail();
+  } else if(action === 'delete'){
+    if(!confirm('Vymazať túto pieseň?')) return;
+    s.songs.splice(idx,1);
+    saveSetlists();
+    renderDetail();
+  } else if(action === 'wa'){
+    const song = s.songs[idx];
+    const text = `Položka setlistu:\n\nKapela: ${s.name}\nPieseň: ${song.title}\nAutor: ${song.author || '-'}\nStav: ${song.status}\n${song.notes ? '\nPoznámky: ' + song.notes + '\n' : ''}\nS pozdravom`;
+    openWhatsAppApp(text);
+  }
+});
+
+/* Buttons */
+createSetlist.addEventListener('click', ()=> createNewSetlist(newSetlistName.value));
+clearAllSetlists.addEventListener('click', deleteAllSetlists);
+searchSetlists.addEventListener('input', renderSetlists);
+
+backToList.addEventListener('click', closeDetail);
+addSongBtn.addEventListener('click', addOrUpdateSong);
+clearSongForm.addEventListener('click', clearSongInputs);
+
+exportTextBtn.addEventListener('click', ()=>{
+  if(!state.currentId){ alert('Otvorte setlist, ktorý chcete exportovať.'); return; }
+  const s = state.setlists.find(x=>x.id===state.currentId);
+  const text = buildSetlistText(s);
+  const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `${s.name.replace(/\s+/g,'_')}_setlist.txt`;
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+});
+
+sendWhatsApp.addEventListener('click', ()=>{
+  if(!state.currentId){ alert('Otvorte setlist, ktorý chcete poslať.'); return; }
+  const s = state.setlists.find(x=>x.id===state.currentId);
+  const text = buildSetlistText(s);
+  openWhatsAppApp(text);
+});
+
+sendWhatsAppNumber.addEventListener('click', ()=>{
+  if(!state.currentId){ alert('Otvorte setlist, ktorý chcete poslať.'); return; }
+  phonePrompt.style.display = 'flex';
+  phoneInput.value = '';
+  phoneInput.focus();
+});
+
+phoneCancel.addEventListener('click', ()=> phonePrompt.style.display = 'none');
+phoneSend.addEventListener('click', ()=>{
+  const phone = phoneInput.value.trim();
+  if(!phone){ alert('Zadajte telefónne číslo.'); return; }
+  const s = state.setlists.find(x=>x.id===state.currentId);
+  const text = buildSetlistText(s);
+  openWhatsAppApp(text, phone);
+  phonePrompt.style.display = 'none';
+});
+
+/* WhatsApp helpers */
+function buildSetlistText(setlist){
+  if(!setlist) return '';
+  const lines = setlist.songs.map((it, idx) => {
+    const status = it.status === 'pending' ? 'Nehrané' : (it.status === 'played' ? 'Hrané' : 'Preskočené');
+    const author = it.author ? `Autor: ${it.author}` : 'Autor: -';
+    const notes = it.notes ? `Poznámky: ${it.notes}` : '';
+    return `${idx+1}. ${it.title} — ${author} — ${status}${notes ? ' • ' + notes : ''}`;
+  });
+  const header = `Setlist: ${setlist.name}\nVytvorené: ${new Date(setlist.createdAt).toLocaleString()}\n\n`;
+  return header + (lines.length ? lines.join('\n') : '(žiadne piesne)') + '\n\nS pozdravom';
+}
+
+function openWhatsAppApp(text, phoneNumber){
+  const encoded = encodeURIComponent(text).slice(0,8000);
+  let uri = `whatsapp://send?text=${encoded}`;
+  if(phoneNumber){
+    const cleaned = phoneNumber.replace(/\D/g,'');
+    uri = `whatsapp://send?phone=${encodeURIComponent(cleaned)}&text=${encoded}`;
+  }
+  // Pokus otvoriť app URI; ak zlyhá, fallback na web
+  let opened = false;
+  try {
+    const win = window.open(uri, '_blank');
+    opened = !!win;
+  } catch(e){
+    opened = false;
+  }
+  // fallback na web (wa.me)
+  setTimeout(()=> {
+    // vždy otvoríme web ako fallback, ak app neprebehla
+    // (na mobilných zariadeniach whatsapp:// často funguje; na desktope sa otvorí web)
+    const cleaned = phoneNumber ? phoneNumber.replace(/\D/g,'') : null;
+    const webUrl = cleaned ? `https://wa.me/${cleaned}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+    window.open(webUrl, '_blank');
+  }, 700);
+}
+
+/* Utility */
+function escapeHtml(s){
+  if(!s) return '';
+  return String(s).replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]; });
+}
+
+/* Init */
+renderSetlists();
+renderDetail();
+
+</script>
+</body>
+</html>
